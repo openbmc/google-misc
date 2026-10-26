@@ -15,6 +15,7 @@
 #include <sdbusplus/bus/match.hpp>
 
 #include <format>
+#include <string_view>
 
 ABSL_FLAG(std::string, host_label, "0",
           "Label for the host in question. Usually this is an integer.");
@@ -77,8 +78,42 @@ void checkPostComplete(sdbusplus::asio::connection& bus,
 void checkPostCompleteStartup(sdbusplus::asio::connection& bus,
                               const std::string& host_instance)
 {
-    checkPostComplete(bus, DBUS_PROPERTY_HOST_RUNNING_VALUE, true,
-                      host_instance);
+    if constexpr (std::string_view(DBUS_POWER_PROPERTY_NAME).empty())
+    {
+        checkPostComplete(bus, DBUS_PROPERTY_HOST_RUNNING_VALUE, true,
+                          host_instance);
+    }
+    else
+    {
+        /*
+         * Some platforms report the host as running while it is powered off.
+         * Only run the startup check when the host is powered on, so a BMC
+         * boot with the host off does not start the bare-metal-active target.
+         */
+        sdbusplus::asio::getProperty<std::string>(
+            bus, std::format(DBUS_SERVICE_NAME, host_instance),
+            std::format(DBUS_OBJECT_PATH, host_instance), DBUS_INTERFACE,
+            DBUS_POWER_PROPERTY_NAME,
+            [&bus, &host_instance](const boost::system::error_code& ec,
+                                   const std::string& powerState) {
+                if (ec)
+                {
+                    /* Fall back to the running check if power is unknown. */
+                    lg2::error("Error when checking host power state, falling "
+                               "back to the startup check: {ERROR}",
+                               "ERROR", ec.message());
+                }
+                else if (powerState != DBUS_POWER_ON_VALUE)
+                {
+                    lg2::info("Host power state is {STATE}, skip startup check",
+                              "STATE", powerState);
+                    return;
+                }
+
+                checkPostComplete(bus, DBUS_PROPERTY_HOST_RUNNING_VALUE, true,
+                                  host_instance);
+            });
+    }
 }
 
 /* Gets called when a GPIO state change is detected. */

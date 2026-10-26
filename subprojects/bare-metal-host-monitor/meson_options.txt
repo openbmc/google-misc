@@ -34,3 +34,15 @@ option(
   value: 'xyz.openbmc_project.State.OperatingSystem.Status.OSStatus.Standby',
   description: 'Dbus property value that indicates the host OS is running',
 )
+option(
+  'host_monitor_power_property',
+  type: 'string',
+  value: '',
+  description: 'Optional Dbus property holding the host power state, read from the same service, object path and interface as host_monitor_property. If set, the startup check only runs when it equals host_monitor_power_on_value',
+)
+option(
+  'host_monitor_power_on_value',
+  type: 'string',
+  value: '',
+  description: 'Dbus property value that indicates the host is powered on',
+)

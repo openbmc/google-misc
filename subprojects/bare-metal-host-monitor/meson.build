@@ -56,4 +56,18 @@ conf_data.set_quoted(
     'DBUS_PROPERTY_HOST_RUNNING_VALUE',
     get_option('host_monitor_host_running_value'),
 )
+assert(
+    (get_option('host_monitor_power_property') == '') == (
+        get_option('host_monitor_power_on_value') == ''
+    ),
+    'host_monitor_power_property and host_monitor_power_on_value must be set together',
+)
+conf_data.set_quoted(
+    'DBUS_POWER_PROPERTY_NAME',
+    get_option('host_monitor_power_property'),
+)
+conf_data.set_quoted(
+    'DBUS_POWER_ON_VALUE',
+    get_option('host_monitor_power_on_value'),
+)
 configure_file(output: 'host_gpio_monitor_conf.hpp', configuration: conf_data)
