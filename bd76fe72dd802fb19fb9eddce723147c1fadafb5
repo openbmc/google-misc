@@ -1,0 +1,50 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "910be9d1_d824e5ad",
+        "filename": "subprojects/bare-metal-host-monitor/host_gpio_monitor.cpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 119,
+      "author": {
+        "id": 1000388
+      },
+      "writtenOn": "2026-11-06T21:40:43Z",
+      "side": 1,
+      "message": "Two small thoughts on the retry loop:\n1. Catch `const sdbusplus::exception_t\u0026` instead of `std::exception` so non-D-Bus errors still fail fast instead of spinning until systemd\u0027s start timeout.\n2. Since `host-gpio-monitor@.service` isn\u0027t ordered `After\u003d` the OS/host state D-Bus service by default, hitting `ServiceUnknown` once at boot is normal—maybe sleep ~100–250ms instead of 1s (since this blocks `READY\u003d1` and downstream units) and log at `lg2::warning` (or only on the first failure) to avoid `LOG_ERR` noise on normal boots?",
+      "range": {
+        "startLine": 112,
+        "startChar": 0,
+        "endLine": 119,
+        "endChar": 5
+      },
+      "revId": "bd76fe72dd802fb19fb9eddce723147c1fadafb5",
+      "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "f86af4f3_94a9b0af",
+        "filename": "subprojects/bare-metal-host-monitor/host_gpio_monitor.cpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 139,
+      "author": {
+        "id": 1000388
+      },
+      "writtenOn": "2026-11-06T21:40:43Z",
+      "side": 1,
+      "message": "Nit (optional): `checkPostCompleteEvent` is now the only caller of `checkPostComplete`, and the comment left inside `checkPostComplete` still describes the old startup (`Standby` / `Inactive`) behavior. Could inline `checkPostComplete` here or clean up the stale comment.",
+      "range": {
+        "startLine": 134,
+        "startChar": 0,
+        "endLine": 139,
+        "endChar": 1
+      },
+      "revId": "bd76fe72dd802fb19fb9eddce723147c1fadafb5",
+      "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
+    }
+  ]
+}
