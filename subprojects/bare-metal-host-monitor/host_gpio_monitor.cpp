@@ -14,7 +14,11 @@
 #include <sdbusplus/bus.hpp>
 #include <sdbusplus/bus/match.hpp>
 
+#include <chrono>
 #include <format>
+#include <string>
+#include <thread>
+#include <variant>
 
 ABSL_FLAG(std::string, host_label, "0",
           "Label for the host in question. Usually this is an integer.");
@@ -73,12 +77,57 @@ void checkPostComplete(sdbusplus::asio::connection& bus,
         });
 }
 
-/* This only gets called once on startup. */
+std::string getPostCompleteState(sdbusplus::bus_t& bus,
+                                 const std::string& host_instance)
+{
+    auto method = bus.new_method_call(
+        std::format(DBUS_SERVICE_NAME, host_instance).c_str(),
+        std::format(DBUS_OBJECT_PATH, host_instance).c_str(),
+        "org.freedesktop.DBus.Properties", "Get");
+    method.append(DBUS_INTERFACE, DBUS_PROPERTY_NAME);
+
+    std::variant<std::string> value;
+    bus.call(method).read(value);
+    return std::get<std::string>(value);
+}
+
+/*
+ * This only gets called once on startup, before we notify systemd that we are
+ * ready. Units ordered after us can rely on the bare-metal-active target
+ * already being queued if the host OS is running, so the startup check is
+ * synchronous. We keep retrying until the host state is published, leaving
+ * systemd's start timeout to bound the wait.
+ */
 void checkPostCompleteStartup(sdbusplus::asio::connection& bus,
                               const std::string& host_instance)
 {
-    checkPostComplete(bus, DBUS_PROPERTY_HOST_RUNNING_VALUE, true,
-                      host_instance);
+    std::string postCompleteState;
+    while (true)
+    {
+        try
+        {
+            postCompleteState = getPostCompleteState(bus, host_instance);
+            break;
+        }
+        catch (const std::exception& e)
+        {
+            lg2::error("Error when checking Post Complete GPIO state, "
+                       "retrying: {ERROR}",
+                       "ERROR", e.what());
+            std::this_thread::sleep_for(std::chrono::seconds(1));
+        }
+    }
+
+    lg2::info("Post Complete state is {STATE}", "STATE", postCompleteState);
+
+    /*
+     * If the host OS is running, enable the bare-metal-active systemd target.
+     * StartUnit returns once the job is queued.
+     */
+    if (postCompleteState == DBUS_PROPERTY_HOST_RUNNING_VALUE)
+    {
+        setUnitStatus(bus, true, host_instance);
+    }
 }
 
 /* Gets called when a GPIO state change is detected. */
@@ -100,14 +149,10 @@ int main(int argc, char** argv)
         boost::asio::io_context io;
         auto conn = sdbusplus::asio::connection(io);
 
-        /* check IPMI status at startup */
-        checkPostCompleteStartup(conn, host_label);
-
-        /* Notify that the service is done starting up. */
-        sd_notify(0, "READY=1");
-
         /*
          * Set up an event handler to process Post Complete GPIO state changes.
+         * It is registered before the startup check, so a change that happens
+         * while we read the initial state is still handled once io runs.
          */
         boost::asio::steady_timer filterTimer(io);
 
@@ -158,6 +203,12 @@ int main(int argc, char** argv)
                         checkPostCompleteEvent(conn, host_label);
                     });
             });
+
+        /* check IPMI status at startup */
+        checkPostCompleteStartup(conn, host_label);
+
+        /* Notify that the service is done starting up. */
+        sd_notify(0, "READY=1");
 
         io.run();
         return 0;
