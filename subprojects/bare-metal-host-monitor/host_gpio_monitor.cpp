@@ -14,7 +14,10 @@
 #include <sdbusplus/bus.hpp>
 #include <sdbusplus/bus/match.hpp>
 
+#include <cstdint>
 #include <format>
+#include <stdexcept>
+#include <variant>
 
 ABSL_FLAG(std::string, host_label, "0",
           "Label for the host in question. Usually this is an integer.");
@@ -29,7 +32,7 @@ const constexpr char* SystemdManagerObject = "/org/freedesktop/systemd1";
 const constexpr char* SystemdManagerInterface =
     "org.freedesktop.systemd1.Manager";
 
-void setUnitStatus(sdbusplus::asio::connection& bus, bool status,
+auto setUnitStatus(sdbusplus::asio::connection& bus, bool status,
                    const std::string& host_instance)
 {
     auto method = bus.new_method_call(SystemdService, SystemdManagerObject,
@@ -38,7 +41,7 @@ void setUnitStatus(sdbusplus::asio::connection& bus, bool status,
     method.append(std::format(BareMetalActiveTargetTemplate, host_instance),
                   "replace");
 
-    bus.call(method);
+    return bus.call(method);
 }
 
 void checkPostComplete(sdbusplus::asio::connection& bus,
@@ -73,12 +76,57 @@ void checkPostComplete(sdbusplus::asio::connection& bus,
         });
 }
 
-/* This only gets called once on startup. */
+/*
+ * This only gets called once on startup, before we report READY. It blocks
+ * until the bare metal active target has finished starting if the host is
+ * already running, so units ordered after us can rely on it.
+ */
 void checkPostCompleteStartup(sdbusplus::asio::connection& bus,
                               const std::string& host_instance)
 {
-    checkPostComplete(bus, DBUS_PROPERTY_HOST_RUNNING_VALUE, true,
-                      host_instance);
+    auto method = bus.new_method_call(
+        std::format(DBUS_SERVICE_NAME, host_instance).c_str(),
+        std::format(DBUS_OBJECT_PATH, host_instance).c_str(),
+        "org.freedesktop.DBus.Properties", "Get");
+    method.append(DBUS_INTERFACE, DBUS_PROPERTY_NAME);
+    auto state = std::get<std::string>(
+        bus.call(method).unpack<std::variant<std::string>>());
+    lg2::info("Post Complete state is {STATE}", "STATE", state);
+    if (state != DBUS_PROPERTY_HOST_RUNNING_VALUE)
+    {
+        return;
+    }
+
+    /* systemd sends JobRemoved to the caller that queued the job. */
+    std::string job, result;
+    sdbusplus::match match(
+        static_cast<sdbusplus::bus_t&>(bus),
+        std::format("type='signal',sender='{}',member='JobRemoved'",
+                    SystemdService),
+        [&](sdbusplus::message_t& msg) {
+            auto [id, path, unit, res] =
+                msg.unpack<uint32_t, sdbusplus::message::object_path,
+                           std::string, std::string>();
+            if (path.str == job)
+            {
+                result = res;
+            }
+        });
+    job = setUnitStatus(bus, true, host_instance)
+              .unpack<sdbusplus::message::object_path>()
+              .str;
+    while (result.empty())
+    {
+        if (!bus.process_discard())
+        {
+            bus.wait();
+        }
+    }
+    if (result != "done")
+    {
+        throw std::runtime_error(
+            std::format("Starting bare metal active target: {}", result));
+    }
 }
 
 /* Gets called when a GPIO state change is detected. */
@@ -99,12 +147,6 @@ int main(int argc, char** argv)
         /* Setup connection to dbus. */
         boost::asio::io_context io;
         auto conn = sdbusplus::asio::connection(io);
-
-        /* check IPMI status at startup */
-        checkPostCompleteStartup(conn, host_label);
-
-        /* Notify that the service is done starting up. */
-        sd_notify(0, "READY=1");
 
         /*
          * Set up an event handler to process Post Complete GPIO state changes.
@@ -158,6 +200,13 @@ int main(int argc, char** argv)
                         checkPostCompleteEvent(conn, host_label);
                     });
             });
+
+        /*
+         * Check the host state at startup, now that state changes can no
+         * longer be missed, and notify that the service is done starting up.
+         */
+        checkPostCompleteStartup(conn, host_label);
+        sd_notify(0, "READY=1");
 
         io.run();
         return 0;
