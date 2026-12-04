@@ -7,6 +7,7 @@
 #include <systemd/sd-daemon.h>
 
 #include <boost/asio/io_context.hpp>
+#include <boost/asio/post.hpp>
 #include <boost/asio/steady_timer.hpp>
 #include <phosphor-logging/lg2.hpp>
 #include <sdbusplus/asio/connection.hpp>
@@ -14,7 +15,12 @@
 #include <sdbusplus/bus.hpp>
 #include <sdbusplus/bus/match.hpp>
 
+#include <chrono>
 #include <format>
+#include <memory>
+#include <optional>
+#include <string>
+#include <unordered_map>
 
 ABSL_FLAG(std::string, host_label, "0",
           "Label for the host in question. Usually this is an integer.");
@@ -29,6 +35,18 @@ const constexpr char* SystemdManagerObject = "/org/freedesktop/systemd1";
 const constexpr char* SystemdManagerInterface =
     "org.freedesktop.systemd1.Manager";
 
+const constexpr int StartupGetPropertyMaxAttempts = 20;
+const constexpr auto StartupGetPropertyRetryDelay =
+    std::chrono::milliseconds(250);
+
+struct StartupJobState
+{
+    std::optional<std::string> jobPath;
+    std::unordered_map<std::string, std::string> completedJobs;
+    std::unique_ptr<sdbusplus::match> match;
+    bool finished = false;
+};
+
 void setUnitStatus(sdbusplus::asio::connection& bus, bool status,
                    const std::string& host_instance)
 {
@@ -41,6 +59,140 @@ void setUnitStatus(sdbusplus::asio::connection& bus, bool status,
     bus.call(method);
 }
 
+void finishStartupJob(const std::shared_ptr<StartupJobState>& state,
+                      boost::asio::io_context& io,
+                      sdbusplus::asio::connection& conn, int& exitCode, bool ok)
+{
+    if (state->finished)
+    {
+        return;
+    }
+    state->finished = true;
+
+    if (ok)
+    {
+        sd_notify(0, "READY=1");
+        boost::asio::post(io, [state, &conn]() {
+            state->match.reset();
+            conn.async_method_call([](const boost::system::error_code&) {},
+                                   SystemdService, SystemdManagerObject,
+                                   SystemdManagerInterface, "Unsubscribe");
+        });
+    }
+    else
+    {
+        exitCode = 2;
+        io.stop();
+    }
+}
+
+void handleStartupJobResult(
+    const std::shared_ptr<StartupJobState>& state, boost::asio::io_context& io,
+    sdbusplus::asio::connection& conn, const std::string& target, int& exitCode,
+    const std::string& result)
+{
+    if (result == "done" || result == "canceled")
+    {
+        lg2::info("Startup activation of {TARGET} finished: {RESULT}", "TARGET",
+                  target, "RESULT", result);
+        finishStartupJob(state, io, conn, exitCode, true);
+    }
+    else
+    {
+        lg2::error("Startup activation of {TARGET} failed: {RESULT}", "TARGET",
+                   target, "RESULT", result);
+        finishStartupJob(state, io, conn, exitCode, false);
+    }
+}
+
+void activateTargetAndNotify(boost::asio::io_context& io,
+                             sdbusplus::asio::connection& conn,
+                             const std::string& host_instance, int& exitCode)
+{
+    auto state = std::make_shared<StartupJobState>();
+    std::string target =
+        std::format(BareMetalActiveTargetTemplate, host_instance);
+
+    conn.async_method_call(
+        [state, &io, &conn, target,
+         &exitCode](const boost::system::error_code& ec) {
+            if (ec)
+            {
+                lg2::error("Failed to subscribe to systemd signals: {ERR}",
+                           "ERR", ec.message());
+                finishStartupJob(state, io, conn, exitCode, false);
+                return;
+            }
+
+            std::weak_ptr<StartupJobState> weakState = state;
+            state->match = std::make_unique<sdbusplus::match>(
+                static_cast<sdbusplus::bus_t&>(conn),
+                std::format("type='signal',sender='{}',path='{}',interface='{}'"
+                            ",member='JobRemoved'",
+                            SystemdService, SystemdManagerObject,
+                            SystemdManagerInterface),
+                [weakState, &io, &conn, target,
+                 &exitCode](sdbusplus::message_t& msg) {
+                    if (msg.is_method_error())
+                    {
+                        return;
+                    }
+                    auto s = weakState.lock();
+                    if (!s || s->finished)
+                    {
+                        return;
+                    }
+                    try
+                    {
+                        uint32_t id = 0;
+                        sdbusplus::message::object_path job;
+                        std::string unit;
+                        std::string result;
+                        msg.read(id, job, unit, result);
+                        if (s->jobPath && *s->jobPath == job.str)
+                        {
+                            handleStartupJobResult(s, io, conn, target,
+                                                   exitCode, result);
+                        }
+                        else if (!s->jobPath)
+                        {
+                            s->completedJobs.emplace(job.str, result);
+                        }
+                    }
+                    catch (const std::exception& e)
+                    {
+                        lg2::error("Failed to parse JobRemoved signal: {ERR}",
+                                   "ERR", e.what());
+                    }
+                });
+
+            conn.async_method_call(
+                [state, &io, &conn, target,
+                 &exitCode](const boost::system::error_code& startEc,
+                            const sdbusplus::message::object_path& job) {
+                    if (startEc)
+                    {
+                        lg2::error("Failed to start {TARGET}: {ERR}", "TARGET",
+                                   target, "ERR", startEc.message());
+                        finishStartupJob(state, io, conn, exitCode, false);
+                        return;
+                    }
+                    if (auto it = state->completedJobs.find(job.str);
+                        it != state->completedJobs.end())
+                    {
+                        handleStartupJobResult(state, io, conn, target,
+                                               exitCode, it->second);
+                        return;
+                    }
+                    state->jobPath = job.str;
+                },
+                SystemdService, SystemdManagerObject, SystemdManagerInterface,
+                "StartUnit", target, std::string("replace"));
+        },
+        SystemdService, SystemdManagerObject, SystemdManagerInterface,
+        "Subscribe");
+}
+
 void checkPostComplete(sdbusplus::asio::connection& bus,
                        const std::string& state, bool action,
                        const std::string& host_instance)
@@ -49,8 +201,9 @@ void checkPostComplete(sdbusplus::asio::connection& bus,
         bus, std::format(DBUS_SERVICE_NAME, host_instance),
         std::format(DBUS_OBJECT_PATH, host_instance), DBUS_INTERFACE,
         DBUS_PROPERTY_NAME,
-        [&, state, action](const boost::system::error_code& ec,
-                           const std::string& postCompleteState) {
+        [&bus, host_instance, state,
+         action](const boost::system::error_code& ec,
+                 const std::string& postCompleteState) {
             if (ec)
             {
                 lg2::error("Error when checking Post Complete GPIO state");
@@ -74,11 +227,66 @@ void checkPostComplete(sdbusplus::asio::connection& bus,
 }
 
 /* This only gets called once on startup. */
-void checkPostCompleteStartup(sdbusplus::asio::connection& bus,
-                              const std::string& host_instance)
+void checkPostCompleteStartup(
+    boost::asio::io_context& io, sdbusplus::asio::connection& bus,
+    boost::asio::steady_timer& retryTimer, const std::string& host_instance,
+    int& exitCode, int attempt = 1)
 {
-    checkPostComplete(bus, DBUS_PROPERTY_HOST_RUNNING_VALUE, true,
-                      host_instance);
+    sdbusplus::asio::getProperty<std::string>(
+        bus, std::format(DBUS_SERVICE_NAME, host_instance),
+        std::format(DBUS_OBJECT_PATH, host_instance), DBUS_INTERFACE,
+        DBUS_PROPERTY_NAME,
+        [&io, &bus, &retryTimer, host_instance, &exitCode,
+         attempt](const boost::system::error_code& ec,
+                  const std::string& postCompleteState) {
+            if (ec)
+            {
+                if (attempt < StartupGetPropertyMaxAttempts)
+                {
+                    lg2::warning(
+                        "Error checking Post Complete GPIO state (attempt "
+                        "{ATTEMPT}/{MAX}): {ERR}",
+                        "ATTEMPT", attempt, "MAX",
+                        StartupGetPropertyMaxAttempts, "ERR", ec.message());
+                    retryTimer.expires_after(StartupGetPropertyRetryDelay);
+                    retryTimer.async_wait(
+                        [&io, &bus, &retryTimer, host_instance, &exitCode,
+                         attempt](const boost::system::error_code& timerEc) {
+                            if (timerEc)
+                            {
+                                return;
+                            }
+                            checkPostCompleteStartup(io, bus, retryTimer,
+                                                     host_instance, exitCode,
+                                                     attempt + 1);
+                        });
+                    return;
+                }
+                lg2::error("Error when checking Post Complete GPIO state after "
+                           "{MAX} attempts: {ERR}",
+                           "MAX", StartupGetPropertyMaxAttempts, "ERR",
+                           ec.message());
+                exitCode = 2;
+                io.stop();
+                return;
+            }
+
+            lg2::info("Post Complete state is {STATE}", "STATE",
+                      postCompleteState);
+
+            /*
+             * If the host OS is running (e.g. OperatingSystemState is Standby),
+             * start gbmc-bare-metal-active and wait for it to finish before
+             * notifying systemd that startup is complete.
+             */
+            if (postCompleteState == DBUS_PROPERTY_HOST_RUNNING_VALUE)
+            {
+                activateTargetAndNotify(io, bus, host_instance, exitCode);
+                return;
+            }
+
+            sd_notify(0, "READY=1");
+        });
 }
 
 /* Gets called when a GPIO state change is detected. */
@@ -99,17 +307,14 @@ int main(int argc, char** argv)
         /* Setup connection to dbus. */
         boost::asio::io_context io;
         auto conn = sdbusplus::asio::connection(io);
-
-        /* check IPMI status at startup */
-        checkPostCompleteStartup(conn, host_label);
-
-        /* Notify that the service is done starting up. */
-        sd_notify(0, "READY=1");
+        int exitCode = 0;
 
         /*
-         * Set up an event handler to process Post Complete GPIO state changes.
+         * Set up an event handler to process Post Complete GPIO state changes
+         * before checking the initial state so transitions are not missed.
          */
         boost::asio::steady_timer filterTimer(io);
+        boost::asio::steady_timer startupRetryTimer(io);
 
         /*
          * Prepare object path we want to monitor, substituting in the host
@@ -159,8 +364,15 @@ int main(int argc, char** argv)
                     });
             });
 
+        /*
+         * Check host OS state at startup and wait for gbmc-bare-metal-active
+         * (if needed) before sending READY=1.
+         */
+        checkPostCompleteStartup(io, conn, startupRetryTimer, host_label,
+                                 exitCode);
+
         io.run();
-        return 0;
+        return exitCode;
     }
     catch (const std::exception& e)
     {
