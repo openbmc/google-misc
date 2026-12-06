@@ -85,3 +85,8 @@ conf_data.set_quoted(
     get_option('host_monitor_host_running_value'),
 )
 configure_file(output: 'host_gpio_monitor_conf.hpp', configuration: conf_data)
+
+build_tests = get_option('tests')
+if build_tests.allowed()
+    subdir('test')
+endif

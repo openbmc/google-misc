@@ -34,3 +34,9 @@ option(
   value: 'xyz.openbmc_project.State.OperatingSystem.Status.OSStatus.Standby',
   description: 'Dbus property value that indicates the host OS is running',
 )
+option(
+  'tests',
+  type: 'feature',
+  value: 'disabled',
+  description: 'Build unit tests',
+)
