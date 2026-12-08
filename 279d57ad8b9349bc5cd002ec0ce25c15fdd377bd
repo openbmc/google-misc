@@ -1,0 +1,142 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "97d4ec6d_22e79c64",
+        "filename": "subprojects/bare-metal-host-monitor/host_gpio_monitor.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 62,
+      "author": {
+        "id": 1000388
+      },
+      "writtenOn": "2026-12-08T00:43:54Z",
+      "side": 1,
+      "message": "AI review nit:\n\nNit: sd_bus_message_enter_container() returns \u003e 0 when entered and 0 if at end-of-container (without entering), so checking \u003e 0 (same here, line 80, and line 106, matching line 64) avoids calling sd_bus_message_exit_container() on an unentered container.",
+      "range": {
+        "startLine": 62,
+        "startChar": 0,
+        "endLine": 62,
+        "endChar": 60
+      },
+      "revId": "279d57ad8b9349bc5cd002ec0ce25c15fdd377bd",
+      "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "77985885_278df8ce",
+        "filename": "subprojects/bare-metal-host-monitor/host_gpio_monitor.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 169,
+      "author": {
+        "id": 1000388
+      },
+      "writtenOn": "2026-12-08T00:43:54Z",
+      "side": 1,
+      "message": "AI review nite:\n\nNit: also compare DBUS_SERVICE_NAME !\u003d DBUS_STARTUP_SERVICE_NAME and DBUS_OBJECT_PATH !\u003d DBUS_STARTUP_OBJECT_PATH here, in case a platform overrides only the service or object path for the startup check.",
+      "range": {
+        "startLine": 165,
+        "startChar": 0,
+        "endLine": 169,
+        "endChar": 57
+      },
+      "revId": "279d57ad8b9349bc5cd002ec0ce25c15fdd377bd",
+      "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "c0bd5a04_4b9c832a",
+        "filename": "subprojects/bare-metal-host-monitor/host_gpio_monitor.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 286,
+      "author": {
+        "id": 1000388
+      },
+      "writtenOn": "2026-12-08T00:43:54Z",
+      "side": 1,
+      "message": "AI review:\n\nNit: if StopUnit persistently fails, this retries and logs lg2::error at 10Hz indefinitely. A small exponential backoff (e.g., capping at 5-10s) would prevent journal spam while still keeping the latch retrying.",
+      "range": {
+        "startLine": 273,
+        "startChar": 0,
+        "endLine": 286,
+        "endChar": 31
+      },
+      "revId": "279d57ad8b9349bc5cd002ec0ce25c15fdd377bd",
+      "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "fea4cd4a_d25f9b57",
+        "filename": "subprojects/bare-metal-host-monitor/host_gpio_monitor.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 299,
+      "author": {
+        "id": 1000388
+      },
+      "writtenOn": "2026-12-08T00:43:54Z",
+      "side": 1,
+      "message": "AI review:\n\nearlyCompletedJobs only saves path.str and discards res, so if JobRemoved arrives before the StopUnit reply with res !\u003d \"done\" (e.g., \"canceled\" from a concurrent StartUnit(..., \"replace\") or \"failed\"), we release the reset latch without retrying.\n\nConsider changing earlyCompletedJobs to std::map\u003cstd::string, std::string\u003e (jobPath -\u003e res) and routing both completion paths through a shared helper that schedules the retry whenever res !\u003d \"done\".",
+      "range": {
+        "startLine": 290,
+        "startChar": 0,
+        "endLine": 299,
+        "endChar": 21
+      },
+      "revId": "279d57ad8b9349bc5cd002ec0ce25c15fdd377bd",
+      "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "5d2d72e3_be547937",
+        "filename": "subprojects/bare-metal-host-monitor/host_gpio_monitor.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 361,
+      "author": {
+        "id": 1000388
+      },
+      "writtenOn": "2026-12-08T00:43:54Z",
+      "side": 1,
+      "message": "AI review:\nBefore this change, path_namespace / arg0namespace was harmless because the handler always re-read the exact DBUS_SERVICE_NAME / objectPath / DBUS_INTERFACE / DBUS_PROPERTY_NAME via getProperty().\n\nNow that we trust the PropertiesChanged signal payload directly (and parsePropertiesChanged() doesn\u0027t check the iface string it reads), a matching property name on a child object path or sub-interface could trigger teardown. Could we tighten this to exact interface\u003d\u0027org.freedesktop.DBus.Properties\u0027,path\u003d\u0027{}\u0027,arg0\u003d\u0027{}\u0027 (and sender\u003d\u0027{}\u0027 if the service name is fixed) and verify iface \u003d\u003d DBUS_INTERFACE in parsePropertiesChanged()?",
+      "range": {
+        "startLine": 358,
+        "startChar": 0,
+        "endLine": 361,
+        "endChar": 44
+      },
+      "revId": "279d57ad8b9349bc5cd002ec0ce25c15fdd377bd",
+      "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "e517afaf_bdd5f066",
+        "filename": "subprojects/bare-metal-host-monitor/host_gpio_monitor.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 380,
+      "author": {
+        "id": 1000388
+      },
+      "writtenOn": "2026-12-08T00:43:54Z",
+      "side": 1,
+      "message": "AI review: \nSince match is registered before checkPostCompleteStartup(), its bus.process_discard() loop while waiting for StartUnit to finish can dispatch match directly. Previously match only armed filterTimer (which didn\u0027t fire until io.run()), whereas now it immediately calls triggerLatchedTeardown() -\u003e StopUnit(..., \"replace\").\n\nThat cancels the in-flight StartUnit job, causing checkPostCompleteStartup() to see result \u003d\u003d \"canceled\" and throw std::runtime_error, crashing the daemon before teardown finishes or READY\u003d1 is sent (and risking a restart where the short reset pulse is already over).\n\nGuarding triggerLatchedTeardown() behind a startupComplete flag so match still latches resetLatched \u003d true during startup, and then flushing triggerLatchedTeardown() once checkPostCompleteStartup() completes, would avoid this race without losing the pulse.",
+      "range": {
+        "startLine": 376,
+        "startChar": 20,
+        "endLine": 380,
+        "endChar": 21
+      },
+      "revId": "279d57ad8b9349bc5cd002ec0ce25c15fdd377bd",
+      "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
+    }
+  ]
+}

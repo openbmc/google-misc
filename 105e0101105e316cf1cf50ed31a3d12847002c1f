@@ -1,0 +1,27 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "da08ac5a_1d0e8729",
+        "filename": "subprojects/bare-metal-host-monitor/host_gpio_monitor.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 186,
+      "author": {
+        "id": 1000388
+      },
+      "writtenOn": "2026-12-08T00:43:54Z",
+      "side": 0,
+      "message": "Quick check for other platforms using bare-metal-host-monitor: removing the 100ms debounce timer makes sense so short reset pulses aren\u0027t dropped, but are we confident no existing platform\u0027s monitored property can briefly glitch to InReset/Inactive in S0 and rely on that debounce to avoid prematurely stopping gbmc-bare-metal-active?",
+      "range": {
+        "startLine": 176,
+        "startChar": 0,
+        "endLine": 186,
+        "endChar": 25
+      },
+      "revId": "105e0101105e316cf1cf50ed31a3d12847002c1f",
+      "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
+    }
+  ]
+}
