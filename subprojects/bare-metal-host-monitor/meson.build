@@ -56,4 +56,29 @@ conf_data.set_quoted(
     'DBUS_PROPERTY_HOST_RUNNING_VALUE',
     get_option('host_monitor_host_running_value'),
 )
+startup_service = get_option('host_monitor_startup_service_name')
+if startup_service == ''
+    startup_service = get_option('host_monitor_service_name')
+endif
+startup_object_path = get_option('host_monitor_startup_object_path')
+if startup_object_path == ''
+    startup_object_path = get_option('host_monitor_object_path')
+endif
+startup_interface = get_option('host_monitor_startup_interface')
+if startup_interface == ''
+    startup_interface = get_option('host_monitor_interface')
+endif
+startup_property = get_option('host_monitor_startup_property')
+if startup_property == ''
+    startup_property = get_option('host_monitor_property')
+endif
+startup_running_value = get_option('host_monitor_startup_running_value')
+if startup_running_value == ''
+    startup_running_value = get_option('host_monitor_host_running_value')
+endif
+conf_data.set_quoted('DBUS_STARTUP_SERVICE_NAME', startup_service)
+conf_data.set_quoted('DBUS_STARTUP_OBJECT_PATH', startup_object_path)
+conf_data.set_quoted('DBUS_STARTUP_INTERFACE', startup_interface)
+conf_data.set_quoted('DBUS_STARTUP_PROPERTY_NAME', startup_property)
+conf_data.set_quoted('DBUS_STARTUP_HOST_RUNNING_VALUE', startup_running_value)
 configure_file(output: 'host_gpio_monitor_conf.hpp', configuration: conf_data)

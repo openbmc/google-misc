@@ -6,24 +6,26 @@
 
 #include <systemd/sd-daemon.h>
 
-#include <boost/asio/io_context.hpp>
-#include <boost/asio/steady_timer.hpp>
 #include <phosphor-logging/lg2.hpp>
-#include <sdbusplus/asio/connection.hpp>
-#include <sdbusplus/asio/property.hpp>
 #include <sdbusplus/bus.hpp>
 #include <sdbusplus/bus/match.hpp>
 
+#include <algorithm>
+#include <chrono>
 #include <cstdint>
+#include <exception>
 #include <format>
+#include <map>
 #include <stdexcept>
+#include <string>
+#include <string_view>
+#include <thread>
 #include <variant>
+#include <vector>
 
 ABSL_FLAG(std::string, host_label, "0",
           "Label for the host in question. Usually this is an integer.");
 
-const constexpr char* OperatingSystemStateInactive =
-    "xyz.openbmc_project.State.OperatingSystem.Status.OSStatus.Inactive";
 const constexpr char* BareMetalActiveTargetTemplate =
     "gbmc-bare-metal-active@{}.target";
 
@@ -32,75 +34,36 @@ const constexpr char* SystemdManagerObject = "/org/freedesktop/systemd1";
 const constexpr char* SystemdManagerInterface =
     "org.freedesktop.systemd1.Manager";
 
-auto setUnitStatus(sdbusplus::asio::connection& bus, bool status,
-                   const std::string& host_instance)
+const constexpr char* PropertiesInterface = "org.freedesktop.DBus.Properties";
+
+const constexpr auto StopRetryMin = std::chrono::milliseconds(100);
+const constexpr auto StopRetryMax = std::chrono::seconds(10);
+
+std::string getStringProperty(sdbusplus::bus_t& bus, const std::string& service,
+                              const std::string& objectPath,
+                              const std::string& interface,
+                              const std::string& property)
 {
-    auto method = bus.new_method_call(SystemdService, SystemdManagerObject,
-                                      SystemdManagerInterface,
-                                      status ? "StartUnit" : "StopUnit");
-    method.append(std::format(BareMetalActiveTargetTemplate, host_instance),
-                  "replace");
-
-    return bus.call(method);
-}
-
-void checkPostComplete(sdbusplus::asio::connection& bus,
-                       const std::string& state, bool action,
-                       const std::string& host_instance)
-{
-    sdbusplus::asio::getProperty<std::string>(
-        bus, std::format(DBUS_SERVICE_NAME, host_instance),
-        std::format(DBUS_OBJECT_PATH, host_instance), DBUS_INTERFACE,
-        DBUS_PROPERTY_NAME,
-        [&, state, action](const boost::system::error_code& ec,
-                           const std::string& postCompleteState) {
-            if (ec)
-            {
-                lg2::error("Error when checking Post Complete GPIO state");
-                return;
-            }
-
-            lg2::info("Post Complete state is {STATE}", "STATE",
-                      postCompleteState);
-
-            /*
-             * If the host OS is running (e.g. OperatingSystemState is Standby),
-             * enable the bare-metal-active systemd target.
-             * If the host CPU is in reset (e.g. OperatingSystemState is
-             * Inactive), no-op cause IPMI is enabled by default.
-             */
-            if (postCompleteState == state)
-            {
-                setUnitStatus(bus, action, host_instance);
-            }
-        });
+    auto method = bus.new_method_call(service.c_str(), objectPath.c_str(),
+                                      PropertiesInterface, "Get");
+    method.append(interface, property);
+    return std::get<std::string>(
+        bus.call(method).unpack<std::variant<std::string>>());
 }
 
 /*
- * This only gets called once on startup, before we report READY. It blocks
- * until the bare metal active target has finished starting if the host is
- * already running, so units ordered after us can rely on it.
+ * Queues a start or stop job for the bare metal active target and blocks
+ * until systemd is done with it. Returns the result of the job. Other signals
+ * keep getting dispatched in the meantime, so their handlers must not queue
+ * jobs of their own.
  */
-void checkPostCompleteStartup(sdbusplus::asio::connection& bus,
-                              const std::string& host_instance)
+std::string runTargetJob(sdbusplus::bus_t& bus, const std::string& target,
+                         bool start)
 {
-    auto method = bus.new_method_call(
-        std::format(DBUS_SERVICE_NAME, host_instance).c_str(),
-        std::format(DBUS_OBJECT_PATH, host_instance).c_str(),
-        "org.freedesktop.DBus.Properties", "Get");
-    method.append(DBUS_INTERFACE, DBUS_PROPERTY_NAME);
-    auto state = std::get<std::string>(
-        bus.call(method).unpack<std::variant<std::string>>());
-    lg2::info("Post Complete state is {STATE}", "STATE", state);
-    if (state != DBUS_PROPERTY_HOST_RUNNING_VALUE)
-    {
-        return;
-    }
-
     /* systemd sends JobRemoved to the caller that queued the job. */
     std::string job, result;
-    sdbusplus::match match(
-        static_cast<sdbusplus::bus_t&>(bus),
+    sdbusplus::bus::match_t match(
+        bus,
         std::format("type='signal',sender='{}',member='JobRemoved'",
                     SystemdService),
         [&](sdbusplus::message_t& msg) {
@@ -112,9 +75,11 @@ void checkPostCompleteStartup(sdbusplus::asio::connection& bus,
                 result = res;
             }
         });
-    job = setUnitStatus(bus, true, host_instance)
-              .unpack<sdbusplus::message::object_path>()
-              .str;
+    auto method = bus.new_method_call(SystemdService, SystemdManagerObject,
+                                      SystemdManagerInterface,
+                                      start ? "StartUnit" : "StopUnit");
+    method.append(target, "replace");
+    job = bus.call(method).unpack<sdbusplus::message::object_path>().str;
     while (result.empty())
     {
         if (!bus.process_discard())
@@ -122,19 +87,47 @@ void checkPostCompleteStartup(sdbusplus::asio::connection& bus,
             bus.wait();
         }
     }
+    return result;
+}
+
+/*
+ * This only gets called once on startup, before we report READY. It blocks
+ * until the bare metal active target has finished starting if the host is
+ * already running, so units ordered after us can rely on it.
+ */
+void checkPostCompleteStartup(sdbusplus::bus_t& bus, const std::string& host,
+                              const std::string& target)
+{
+    auto startupState =
+        getStringProperty(bus, std::format(DBUS_STARTUP_SERVICE_NAME, host),
+                          std::format(DBUS_STARTUP_OBJECT_PATH, host),
+                          DBUS_STARTUP_INTERFACE, DBUS_STARTUP_PROPERTY_NAME);
+    lg2::info("Startup state ({PROP}) is {STATE}", "PROP",
+              std::string_view(DBUS_STARTUP_PROPERTY_NAME), "STATE",
+              startupState);
+    if (startupState != DBUS_STARTUP_HOST_RUNNING_VALUE)
+    {
+        return;
+    }
+
+    /* The startup property can be a different one, it must agree. */
+    auto resetState =
+        getStringProperty(bus, std::format(DBUS_SERVICE_NAME, host),
+                          std::format(DBUS_OBJECT_PATH, host), DBUS_INTERFACE,
+                          DBUS_PROPERTY_NAME);
+    if (resetState == DBUS_PROPERTY_HOST_IN_RESET_VALUE)
+    {
+        lg2::info("Host is in reset ({PROP})", "PROP",
+                  std::string_view(DBUS_PROPERTY_NAME));
+        return;
+    }
+
+    auto result = runTargetJob(bus, target, true);
     if (result != "done")
     {
         throw std::runtime_error(
             std::format("Starting bare metal active target: {}", result));
     }
-}
-
-/* Gets called when a GPIO state change is detected. */
-void checkPostCompleteEvent(sdbusplus::asio::connection& bus,
-                            const std::string& host_instance)
-{
-    checkPostComplete(bus, DBUS_PROPERTY_HOST_IN_RESET_VALUE, false,
-                      host_instance);
 }
 
 int main(int argc, char** argv)
@@ -144,72 +137,102 @@ int main(int argc, char** argv)
 
     try
     {
-        /* Setup connection to dbus. */
-        boost::asio::io_context io;
-        auto conn = sdbusplus::asio::connection(io);
+        auto bus = sdbusplus::bus::new_default();
 
-        /*
-         * Set up an event handler to process Post Complete GPIO state changes.
-         */
-        boost::asio::steady_timer filterTimer(io);
-
-        /*
-         * Prepare object path we want to monitor, substituting in the host
-         * label, if needed.
-         */
+        std::string service = std::format(DBUS_SERVICE_NAME, host_label);
         std::string objectPath = std::format(DBUS_OBJECT_PATH, host_label);
+        std::string target =
+            std::format(BareMetalActiveTargetTemplate, host_label);
 
-        auto match = std::make_unique<sdbusplus::match>(
-            static_cast<sdbusplus::bus_t&>(conn),
-            std::format(
-                "type='signal',member='PropertiesChanged',path_namespace='"
-                "{}',arg0namespace='{}'",
-                objectPath, DBUS_INTERFACE),
-            [&](sdbusplus::message_t& message) {
-                if (message.is_method_error())
+        /*
+         * A reset is latched from the signal itself and only handled by the
+         * loop below, so a reset pulse that is over by the time we look still
+         * stops the target, and one seen while a job is running is not lost.
+         */
+        bool resetPending = false;
+        bool readPending = false;
+        sdbusplus::bus::match_t match(
+            bus,
+            std::format("type='signal',sender='{}',path='{}',interface='{}',"
+                        "member='PropertiesChanged',arg0='{}'",
+                        service, objectPath, PropertiesInterface,
+                        DBUS_INTERFACE),
+            [&](sdbusplus::message_t& msg) {
+                /* Values of any other type are read as an empty string. */
+                auto [iface, changed, invalidated] =
+                    msg.unpack<std::string,
+                               std::map<std::string, std::variant<std::string>>,
+                               std::vector<std::string>>();
+                if (iface != DBUS_INTERFACE)
                 {
-                    lg2::error("eventHandler callback method error");
                     return;
                 }
-
-                /*
-                 * This implicitly cancels the timer, if it's already pending.
-                 * If there's a burst of events within a short period, we want
-                 * to handle them all at once. So, we will wait this long for no
-                 * more events to occur, before processing them.
-                 */
-                filterTimer.expires_from_now(std::chrono::milliseconds(100));
-
-                filterTimer.async_wait(
-                    [&](const boost::system::error_code& ec) {
-                        if (ec == boost::asio::error::operation_aborted)
-                        {
-                            /* we were canceled */
-                            return;
-                        }
-                        if (ec)
-                        {
-                            lg2::error("timer error");
-                            return;
-                        }
-
-                        /*
-                         * Stop the bare metal active target if the post
-                         * complete got deasserted.
-                         */
-                        checkPostCompleteEvent(conn, host_label);
-                    });
+                auto it = changed.find(DBUS_PROPERTY_NAME);
+                if (it != changed.end())
+                {
+                    const auto& state = std::get<std::string>(it->second);
+                    lg2::info("Monitored property {PROP} changed to {STATE}",
+                              "PROP", std::string_view(DBUS_PROPERTY_NAME),
+                              "STATE", state);
+                    resetPending |= state == DBUS_PROPERTY_HOST_IN_RESET_VALUE;
+                }
+                else if (std::ranges::contains(invalidated, DBUS_PROPERTY_NAME))
+                {
+                    readPending = true;
+                }
             });
 
         /*
          * Check the host state at startup, now that state changes can no
          * longer be missed, and notify that the service is done starting up.
          */
-        checkPostCompleteStartup(conn, host_label);
+        checkPostCompleteStartup(bus, host_label, target);
         sd_notify(0, "READY=1");
 
-        io.run();
-        return 0;
+        auto retry = StopRetryMin;
+        while (true)
+        {
+            if (readPending)
+            {
+                readPending = false;
+                resetPending |=
+                    getStringProperty(bus, service, objectPath, DBUS_INTERFACE,
+                                      DBUS_PROPERTY_NAME) ==
+                    DBUS_PROPERTY_HOST_IN_RESET_VALUE;
+            }
+            if (!resetPending)
+            {
+                if (!bus.process_discard())
+                {
+                    bus.wait();
+                }
+                continue;
+            }
+
+            lg2::info("Host reset, stopping {TARGET}", "TARGET", target);
+            std::string result;
+            try
+            {
+                /* A reset seen from here on needs another stop. */
+                resetPending = false;
+                result = runTargetJob(bus, target, false);
+            }
+            catch (const std::exception& e)
+            {
+                result = e.what();
+            }
+            if (result == "done")
+            {
+                retry = StopRetryMin;
+                continue;
+            }
+            lg2::error("Failed to stop {TARGET}: {RESULT}", "TARGET", target,
+                       "RESULT", result);
+            resetPending = true;
+            std::this_thread::sleep_for(retry);
+            retry =
+                std::min<std::chrono::milliseconds>(retry * 2, StopRetryMax);
+        }
     }
     catch (const std::exception& e)
     {
