@@ -24,6 +24,24 @@
       "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "f8738eff_506f0383",
+        "filename": "subprojects/bare-metal-host-monitor/host_gpio_monitor.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 62,
+      "author": {
+        "id": 1000188
+      },
+      "writtenOn": "2026-12-08T07:56:46Z",
+      "side": 1,
+      "message": "Done. The hand-rolled sd-bus parsing is gone, the signal is unpacked with sdbusplus now.",
+      "parentUuid": "97d4ec6d_22e79c64",
+      "revId": "279d57ad8b9349bc5cd002ec0ce25c15fdd377bd",
+      "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "77985885_278df8ce",
@@ -43,6 +61,24 @@
         "endLine": 169,
         "endChar": 57
       },
+      "revId": "279d57ad8b9349bc5cd002ec0ce25c15fdd377bd",
+      "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "da67f51c_95e0bc25",
+        "filename": "subprojects/bare-metal-host-monitor/host_gpio_monitor.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 169,
+      "author": {
+        "id": 1000188
+      },
+      "writtenOn": "2026-12-08T07:56:46Z",
+      "side": 1,
+      "message": "Done. The startup check now always reads the monitored reset property, so there is nothing left to compare.",
+      "parentUuid": "77985885_278df8ce",
       "revId": "279d57ad8b9349bc5cd002ec0ce25c15fdd377bd",
       "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
     },
@@ -70,6 +106,24 @@
       "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "afa9727d_dbb429fb",
+        "filename": "subprojects/bare-metal-host-monitor/host_gpio_monitor.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 286,
+      "author": {
+        "id": 1000188
+      },
+      "writtenOn": "2026-12-08T07:56:46Z",
+      "side": 1,
+      "message": "Done. A failed stop is retried with a backoff that starts at 100ms and doubles up to 10s.",
+      "parentUuid": "c0bd5a04_4b9c832a",
+      "revId": "279d57ad8b9349bc5cd002ec0ce25c15fdd377bd",
+      "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "fea4cd4a_d25f9b57",
@@ -89,6 +143,24 @@
         "endLine": 299,
         "endChar": 21
       },
+      "revId": "279d57ad8b9349bc5cd002ec0ce25c15fdd377bd",
+      "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "9795cdc1_2d9a52f0",
+        "filename": "subprojects/bare-metal-host-monitor/host_gpio_monitor.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 299,
+      "author": {
+        "id": 1000188
+      },
+      "writtenOn": "2026-12-08T07:56:46Z",
+      "side": 1,
+      "message": "Done. earlyCompletedJobs is gone. Start and stop share one helper that waits for the result of the job, and any result other than done is retried.",
+      "parentUuid": "fea4cd4a_d25f9b57",
       "revId": "279d57ad8b9349bc5cd002ec0ce25c15fdd377bd",
       "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
     },
@@ -116,6 +188,24 @@
       "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "288896c2_7244593c",
+        "filename": "subprojects/bare-metal-host-monitor/host_gpio_monitor.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 361,
+      "author": {
+        "id": 1000188
+      },
+      "writtenOn": "2026-12-08T07:56:46Z",
+      "side": 1,
+      "message": "Done. The match is now for the exact sender, path, interface and arg0, and the handler checks the interface.",
+      "parentUuid": "5d2d72e3_be547937",
+      "revId": "279d57ad8b9349bc5cd002ec0ce25c15fdd377bd",
+      "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "e517afaf_bdd5f066",
@@ -135,6 +225,24 @@
         "endLine": 380,
         "endChar": 21
       },
+      "revId": "279d57ad8b9349bc5cd002ec0ce25c15fdd377bd",
+      "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "00762981_1cd2a907",
+        "filename": "subprojects/bare-metal-host-monitor/host_gpio_monitor.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 380,
+      "author": {
+        "id": 1000188
+      },
+      "writtenOn": "2026-12-08T07:56:46Z",
+      "side": 1,
+      "message": "Done. The signal handler only sets a flag now. The stop is issued from the main loop after the startup check, so it can\u0027t cancel the start job.",
+      "parentUuid": "e517afaf_bdd5f066",
       "revId": "279d57ad8b9349bc5cd002ec0ce25c15fdd377bd",
       "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
     }
