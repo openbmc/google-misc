@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "f26849d6_93221918",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 1
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1000388
+      },
+      "writtenOn": "2026-12-09T21:36:32Z",
+      "side": 1,
+      "message": "It looks like this implementation clashes a little bit with William\u0027s implementation that he was working on separately",
+      "revId": "35fd58f69999614972aa5aabd527e0a4546e9f09",
+      "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
+    }
+  ]
+}
