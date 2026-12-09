@@ -12,14 +12,42 @@ foreach absl : absls
     libabsl_deps += dependency('absl_' + absl)
 endforeach
 
-executable(
-    'host_gpio_monitor',
+boost_dep = dependency('boost')
+threads_dep = dependency('threads')
+phosphor_logging_dep = dependency('phosphor-logging')
+sdbusplus_dep = dependency('sdbusplus')
+libsystemd_dep = dependency('libsystemd')
+
+monitor_lib = static_library(
+    'host_gpio_monitor_lib',
     'host_gpio_monitor.cpp',
     implicit_include_directories: false,
     include_directories: include_directories('.'),
     dependencies: [
-        dependency('stdplus'),
-        dependency('phosphor-logging'),
+        boost_dep,
+        threads_dep,
+        phosphor_logging_dep,
+    ],
+)
+
+monitor_dep = declare_dependency(
+    include_directories: include_directories('.'),
+    link_with: monitor_lib,
+    dependencies: [
+        boost_dep,
+        threads_dep,
+        phosphor_logging_dep,
+    ],
+)
+
+executable(
+    'host_gpio_monitor',
+    'main.cpp',
+    implicit_include_directories: false,
+    dependencies: [
+        monitor_dep,
+        sdbusplus_dep,
+        libsystemd_dep,
         libabsl_deps,
     ],
     install: true,
