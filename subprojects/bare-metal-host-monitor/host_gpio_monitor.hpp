@@ -5,7 +5,9 @@
 #include <boost/system/error_code.hpp>
 
 #include <chrono>
+#include <cstddef>
 #include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -22,6 +24,11 @@ struct MonitorConfig
     std::string hostInResetValue;
     std::string hostRunningValue;
     std::chrono::milliseconds debounceDelay{100};
+    std::chrono::milliseconds startupRetryDelay{250};
+    std::chrono::milliseconds maxStartupRetryDelay{std::chrono::seconds(2)};
+    std::chrono::milliseconds startupTimeout{std::chrono::seconds(60)};
+    std::chrono::milliseconds runtimeRetryDelay{250};
+    size_t maxRuntimeRetries = 20;
 };
 
 class SystemInterface
@@ -61,17 +68,32 @@ class HostGpioMonitor
 
     void start();
     void onPropertyChanged(std::string_view propertyName);
+    void onServiceOwnerChanged(std::string_view newOwner);
     bool isStartupComplete() const;
 
   private:
-    void markStartupComplete();
+    void queryStartupState(size_t attempt);
+    void handleStartupProperty(size_t attempt,
+                               const boost::system::error_code& ec,
+                               const std::string& state);
+    std::chrono::milliseconds startupBackoffDelay(size_t attempt) const;
+    void scheduleStartupRetry(size_t nextAttempt,
+                              std::chrono::milliseconds delay);
+    void finishStartup(size_t attempt, bool ok);
     void scheduleResetCheck();
-    void checkResetState();
+    void checkResetState(size_t attempt, size_t generation);
+    void scheduleRuntimeRetry(size_t nextAttempt, size_t generation);
+    void deactivateTargets(std::optional<size_t> generation,
+                           SystemInterface::UnitCallback callback);
     std::string activeTargetName() const;
+    std::string prepTargetName() const;
 
     MonitorConfig config_;
     SystemInterface& system_;
     boost::asio::steady_timer filterTimer_;
+    boost::asio::steady_timer retryTimer_;
+    std::chrono::steady_clock::time_point startupDeadline_;
+    size_t resetCheckGeneration_ = 0;
     bool startupComplete_ = false;
     bool pendingResetCheck_ = false;
     bool shuttingDown_ = false;

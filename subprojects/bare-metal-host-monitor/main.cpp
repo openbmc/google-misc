@@ -420,6 +420,33 @@ int main(int argc, char** argv)
                 }
             });
 
+        const std::string ownerMatchRule =
+            sdbusplus::bus::match::rules::nameOwnerChanged(config.serviceName);
+
+        sdbusplus::bus::match_t ownerMatch(
+            static_cast<sdbusplus::bus_t&>(conn), ownerMatchRule,
+            [&monitor](sdbusplus::message_t& message) {
+                if (message.is_method_error())
+                {
+                    lg2::error("NameOwnerChanged callback method error");
+                    return;
+                }
+                std::string name;
+                std::string oldOwner;
+                std::string newOwner;
+                try
+                {
+                    message.read(name, oldOwner, newOwner);
+                }
+                catch (const std::exception& e)
+                {
+                    lg2::error("Failed to read NameOwnerChanged: {ERROR}",
+                               "ERROR", e.what());
+                    return;
+                }
+                monitor.onServiceOwnerChanged(newOwner);
+            });
+
         monitor.start();
         io.run();
         return system.exitCode();
