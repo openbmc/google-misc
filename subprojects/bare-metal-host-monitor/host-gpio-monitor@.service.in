@@ -6,7 +6,9 @@ After=xyz.openbmc_project.Chassis.Control.Power@%i.service
 
 [Service]
 Type=notify
+TimeoutStartSec=120s
 Restart=always
+RestartSec=3s
 ExecStart=@@BIN@ host_gpio_monitor --host_label %i
 
 [Install]
