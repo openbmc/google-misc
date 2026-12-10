@@ -1,0 +1,38 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "4d5cd900_8a58432b",
+        "filename": "subprojects/bare-metal-host-monitor/main.cpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 42,
+      "author": {
+        "id": 1000188
+      },
+      "writtenOn": "2026-12-10T23:09:51Z",
+      "side": 1,
+      "message": "Master waits for JobRemoved without a limit. With a 15s cap, an active target whose wanted units take longer to start is reported as failed even though the job is still running. Is there a hang this was added for? If we want a bound, I\u0027d make it long enough that only a stuck job hits it.",
+      "revId": "72aa02dd330c58db6c6af12830e6a050cf558b41",
+      "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "50d5395d_454e006c",
+        "filename": "subprojects/bare-metal-host-monitor/main.cpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 119,
+      "author": {
+        "id": 1000188
+      },
+      "writtenOn": "2026-12-10T23:09:51Z",
+      "side": 1,
+      "message": "I\u0027d drop the defensive paths that can\u0027t happen: this AddMatch catch and rethrow, the is_method_error() checks in signal handlers, the job.empty() check after unpacking an object path, and the EINTR handling. They account for a good part of the growth from 245 lines to about 550, and none of them is tested.",
+      "revId": "72aa02dd330c58db6c6af12830e6a050cf558b41",
+      "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
+    }
+  ]
+}

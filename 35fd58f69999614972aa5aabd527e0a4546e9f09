@@ -34,6 +34,24 @@
       "parentUuid": "f26849d6_93221918",
       "revId": "35fd58f69999614972aa5aabd527e0a4546e9f09",
       "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "ba0a6da4_94ea9cd5",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 1
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1000188
+      },
+      "writtenOn": "2026-12-10T23:09:51Z",
+      "side": 1,
+      "message": "Thanks for rebasing. 98165 is merged now, and this keeps the latch, the split startup property and the stop backoff, so the refactor reads as a refactor. Two comments inline, the rest of my comments are on 98231 and 98232.",
+      "parentUuid": "1bec5ea4_d83970ef",
+      "revId": "35fd58f69999614972aa5aabd527e0a4546e9f09",
+      "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
     }
   ]
 }
