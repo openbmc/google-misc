@@ -41,6 +41,7 @@ endif
 # dependents to guarantee their tests are enabled
 if not meson.is_subproject()
     subproject('acpi-power-state-daemon')
+    subproject('bare-metal-host-monitor', default_options: 'tests=' + tests_str)
     subproject('ncsid', default_options: 'tests=' + tests_str)
     subproject('metrics-ipmi-blobs', default_options: 'tests=' + tests_str)
     subproject('nemora-postd')
