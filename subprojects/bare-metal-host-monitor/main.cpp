@@ -25,10 +25,15 @@
 
 ABSL_FLAG(std::string, host_label, "0",
           "Label for the host in question. Usually this is an integer.");
+ABSL_FLAG(std::uint32_t, startup_timeout_sec, 60,
+          "Maximum seconds to retry reading host state at startup.");
 
 namespace
 {
 
+constexpr const char* kDbusService = "org.freedesktop.DBus";
+constexpr const char* kDbusObjectPath = "/org/freedesktop/DBus";
+constexpr const char* kDbusInterface = "org.freedesktop.DBus";
 constexpr const char* kSystemdService = "org.freedesktop.systemd1";
 constexpr const char* kSystemdManagerObject = "/org/freedesktop/systemd1";
 constexpr const char* kSystemdManagerInterface =
@@ -181,6 +186,8 @@ int main(int argc, char** argv)
         config.startupInterface = DBUS_STARTUP_INTERFACE;
         config.startupProperty = DBUS_STARTUP_PROPERTY_NAME;
         config.startupHostRunningValue = DBUS_STARTUP_HOST_RUNNING_VALUE;
+        config.startupTimeout =
+            std::chrono::seconds(absl::GetFlag(FLAGS_startup_timeout_sec));
 
         DbusSystemInterface system(bus);
         bare_metal::HostGpioMonitor monitor(config, system);
@@ -222,6 +229,29 @@ int main(int argc, char** argv)
                     lg2::error("Failed to unpack PropertiesChanged: {ERROR}",
                                "ERROR", e.what());
                     monitor.onPropertyInvalidated();
+                }
+            });
+
+        sdbusplus::bus::match_t nameOwnerMatch(
+            bus,
+            std::format("type='signal',sender='{}',path='{}',interface='{}',"
+                        "member='NameOwnerChanged',arg0='{}'",
+                        kDbusService, kDbusObjectPath, kDbusInterface,
+                        config.service),
+            [&](sdbusplus::message_t& msg) {
+                try
+                {
+                    auto [name, oldOwner, newOwner] =
+                        msg.unpack<std::string, std::string, std::string>();
+                    if (name == config.service && !newOwner.empty())
+                    {
+                        monitor.onServiceOwnerChanged();
+                    }
+                }
+                catch (const std::exception& e)
+                {
+                    lg2::error("Failed to unpack NameOwnerChanged: {ERROR}",
+                               "ERROR", e.what());
                 }
             });
 

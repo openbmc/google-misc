@@ -1,6 +1,7 @@
 #pragma once
 
 #include <chrono>
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -27,8 +28,14 @@ struct MonitorConfig
     std::string startupInterface;
     std::string startupProperty;
     std::string startupHostRunningValue;
+    std::chrono::seconds startupTimeout{60};
+    std::chrono::milliseconds startupRetryInitial{250};
+    std::chrono::milliseconds startupRetryMax{2000};
     std::chrono::milliseconds stopRetryMin{100};
     std::chrono::milliseconds stopRetryMax{10000};
+    std::chrono::milliseconds runtimeRetryInitial{100};
+    std::chrono::milliseconds runtimeRetryMax{1000};
+    std::size_t maxRuntimeRetries = 20;
 };
 
 class SystemInterface
@@ -60,9 +67,11 @@ class HostGpioMonitor
 
     void onPropertyChanged(std::string_view state);
     void onPropertyInvalidated();
+    void onServiceOwnerChanged();
 
-    // Runs the one-time startup check before signaling systemd readiness.
-    // Returns true when startup completed cleanly and false on failure.
+    // Runs the startup check with bounded retries before signaling systemd
+    // readiness. Returns true when startup completed cleanly and false on
+    // timeout/failure.
     bool runStartup();
 
     // Processes one iteration of the monitor event loop.
@@ -74,14 +83,19 @@ class HostGpioMonitor
     static std::chrono::milliseconds nextBackoff(
         std::chrono::milliseconds current, std::chrono::milliseconds maxDelay);
 
-    void waitWithEvents(std::chrono::microseconds delay);
+    bool hasSeparateStartupProperty() const;
+    void waitWithEvents(std::chrono::microseconds delay,
+                        bool wakeOnSignal = false);
 
     MonitorConfig config_;
     SystemInterface& system_;
     std::string activeTarget_;
     bool resetPending_ = false;
     bool readPending_ = false;
+    std::size_t signalEpoch_ = 0;
     std::chrono::milliseconds stopRetryDelay_;
+    std::size_t readRetryCount_ = 0;
+    std::chrono::milliseconds readRetryDelay_;
 };
 
 } // namespace bare_metal
