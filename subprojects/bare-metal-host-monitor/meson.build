@@ -84,3 +84,43 @@ conf_data.set_quoted('DBUS_STARTUP_INTERFACE', startup_interface)
 conf_data.set_quoted('DBUS_STARTUP_PROPERTY_NAME', startup_property)
 conf_data.set_quoted('DBUS_STARTUP_HOST_RUNNING_VALUE', startup_running_value)
 configure_file(output: 'host_gpio_monitor_conf.hpp', configuration: conf_data)
+
+if get_option('tests').allowed()
+    gtest_dep = dependency('gtest', main: true, disabler: true, required: false)
+    gmock_dep = dependency('gmock', disabler: true, required: false)
+    if not gtest_dep.found() or not gmock_dep.found()
+        gtest_proj = import('cmake').subproject(
+            'googletest',
+            cmake_options: ['-DCMAKE_CXX_FLAGS=-Wno-pedantic'],
+            required: false,
+        )
+        if gtest_proj.found()
+            gtest_dep = declare_dependency(
+                dependencies: [
+                    dependency('threads'),
+                    gtest_proj.dependency('gtest'),
+                    gtest_proj.dependency('gtest_main'),
+                ],
+            )
+            gmock_dep = gtest_proj.dependency('gmock')
+        else
+            assert(not get_option('tests').enabled(), 'Googletest is required')
+        endif
+    endif
+
+    test(
+        'host_gpio_monitor_test',
+        executable(
+            'host_gpio_monitor_test',
+            'host_gpio_monitor.cpp',
+            'test/host_gpio_monitor_test.cpp',
+            implicit_include_directories: false,
+            include_directories: include_directories('.'),
+            dependencies: [
+                dependency('phosphor-logging'),
+                gtest_dep,
+                gmock_dep,
+            ],
+        ),
+    )
+endif

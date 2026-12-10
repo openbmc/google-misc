@@ -64,3 +64,9 @@ option(
   value: '',
   description: 'Optional host-running value override for startup check (defaults to host_monitor_host_running_value)',
 )
+option(
+  'tests',
+  type: 'feature',
+  value: 'auto',
+  description: 'Build unit tests',
+)
