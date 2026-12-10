@@ -15,11 +15,13 @@ endforeach
 executable(
     'host_gpio_monitor',
     'host_gpio_monitor.cpp',
+    'main.cpp',
     implicit_include_directories: false,
     include_directories: include_directories('.'),
     dependencies: [
-        dependency('stdplus'),
+        dependency('libsystemd'),
         dependency('phosphor-logging'),
+        dependency('sdbusplus'),
         libabsl_deps,
     ],
     install: true,
