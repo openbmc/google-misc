@@ -32,11 +32,16 @@ ABSL_FLAG(std::string, host_label, "0",
 namespace
 {
 
+constexpr const char* kDbusService = "org.freedesktop.DBus";
+constexpr const char* kDbusObjectPath = "/org/freedesktop/DBus";
+constexpr const char* kDbusInterface = "org.freedesktop.DBus";
 constexpr const char* kSystemdService = "org.freedesktop.systemd1";
 constexpr const char* kSystemdManagerObject = "/org/freedesktop/systemd1";
 constexpr const char* kSystemdManagerInterface =
     "org.freedesktop.systemd1.Manager";
 constexpr const char* kPropertiesInterface = "org.freedesktop.DBus.Properties";
+constexpr std::string_view kNoSuchUnitError =
+    "org.freedesktop.systemd1.NoSuchUnit";
 
 constexpr std::chrono::seconds kDbusCallTimeout{5};
 constexpr std::chrono::seconds kJobTimeout{15};
@@ -134,6 +139,17 @@ class DbusSystemInterface : public bare_metal::SystemInterface
                 method, std::chrono::duration_cast<std::chrono::microseconds>(
                             kDbusCallTimeout));
             job = reply.unpack<sdbusplus::message::object_path>().str;
+        }
+        catch (const sdbusplus::exception::SdBusError& e)
+        {
+            if (!start && e.name() != nullptr &&
+                std::string_view(e.name()) == kNoSuchUnitError)
+            {
+                return bare_metal::UnitResult::NotFound;
+            }
+            lg2::error("systemd {METHOD} failed for {UNIT}: {ERROR}", "METHOD",
+                       methodName, "UNIT", unit, "ERROR", e.what());
+            return bare_metal::UnitResult::Failed;
         }
         catch (const std::exception& e)
         {
@@ -283,6 +299,34 @@ int main(int argc, char** argv)
                     lg2::error("Failed to unpack PropertiesChanged: {ERROR}",
                                "ERROR", e.what());
                     monitor.onPropertyInvalidated();
+                }
+            });
+
+        sdbusplus::bus::match_t nameOwnerMatch(
+            bus,
+            std::format("type='signal',sender='{}',path='{}',interface='{}',"
+                        "member='NameOwnerChanged',arg0='{}'",
+                        kDbusService, kDbusObjectPath, kDbusInterface,
+                        config.service),
+            [&](sdbusplus::message_t& msg) {
+                if (msg.is_method_error())
+                {
+                    lg2::error("NameOwnerChanged callback method error");
+                    return;
+                }
+                try
+                {
+                    auto [name, oldOwner, newOwner] =
+                        msg.unpack<std::string, std::string, std::string>();
+                    if (name == config.service && !newOwner.empty())
+                    {
+                        monitor.onServiceOwnerChanged();
+                    }
+                }
+                catch (const std::exception& e)
+                {
+                    lg2::error("Failed to unpack NameOwnerChanged: {ERROR}",
+                               "ERROR", e.what());
                 }
             });
 
