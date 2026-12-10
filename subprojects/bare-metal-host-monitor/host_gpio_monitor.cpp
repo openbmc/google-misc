@@ -1,245 +1,157 @@
-
-#include "absl/flags/flag.h"
-#include "absl/flags/parse.h"
-
-#include "host_gpio_monitor_conf.hpp"
-
-#include <systemd/sd-daemon.h>
+#include "host_gpio_monitor.hpp"
 
 #include <phosphor-logging/lg2.hpp>
-#include <sdbusplus/bus.hpp>
-#include <sdbusplus/bus/match.hpp>
 
-#include <algorithm>
 #include <chrono>
-#include <cstdint>
-#include <exception>
 #include <format>
-#include <map>
-#include <stdexcept>
+#include <optional>
 #include <string>
 #include <string_view>
-#include <thread>
-#include <variant>
-#include <vector>
+#include <utility>
 
-ABSL_FLAG(std::string, host_label, "0",
-          "Label for the host in question. Usually this is an integer.");
+namespace bare_metal
+{
+namespace
+{
 
-const constexpr char* BareMetalActiveTargetTemplate =
+constexpr std::string_view kActiveTargetTemplate =
     "gbmc-bare-metal-active@{}.target";
 
-const constexpr char* SystemdService = "org.freedesktop.systemd1";
-const constexpr char* SystemdManagerObject = "/org/freedesktop/systemd1";
-const constexpr char* SystemdManagerInterface =
-    "org.freedesktop.systemd1.Manager";
+} // namespace
 
-const constexpr char* PropertiesInterface = "org.freedesktop.DBus.Properties";
+HostGpioMonitor::HostGpioMonitor(MonitorConfig config,
+                                 SystemInterface& system) :
+    config_(std::move(config)), system_(system),
+    activeTarget_(std::format(kActiveTargetTemplate, config_.hostLabel)),
+    stopRetryDelay_(config_.stopRetryMin)
+{}
 
-const constexpr auto StopRetryMin = std::chrono::milliseconds(100);
-const constexpr auto StopRetryMax = std::chrono::seconds(10);
-
-std::string getStringProperty(sdbusplus::bus_t& bus, const std::string& service,
-                              const std::string& objectPath,
-                              const std::string& interface,
-                              const std::string& property)
+void HostGpioMonitor::onPropertyChanged(std::string_view state)
 {
-    auto method = bus.new_method_call(service.c_str(), objectPath.c_str(),
-                                      PropertiesInterface, "Get");
-    method.append(interface, property);
-    return std::get<std::string>(
-        bus.call(method).unpack<std::variant<std::string>>());
+    lg2::info("Monitored property {PROP} changed to {STATE}", "PROP",
+              config_.property, "STATE", state);
+    resetPending_ |= (state == config_.hostInResetValue);
 }
 
-/*
- * Queues a start or stop job for the bare metal active target and blocks
- * until systemd is done with it. Returns the result of the job. Other signals
- * keep getting dispatched in the meantime, so their handlers must not queue
- * jobs of their own.
- */
-std::string runTargetJob(sdbusplus::bus_t& bus, const std::string& target,
-                         bool start)
+void HostGpioMonitor::onPropertyInvalidated()
 {
-    /* systemd sends JobRemoved to the caller that queued the job. */
-    std::string job, result;
-    sdbusplus::bus::match_t match(
-        bus,
-        std::format("type='signal',sender='{}',member='JobRemoved'",
-                    SystemdService),
-        [&](sdbusplus::message_t& msg) {
-            auto [id, path, unit, res] =
-                msg.unpack<uint32_t, sdbusplus::message::object_path,
-                           std::string, std::string>();
-            if (path.str == job)
-            {
-                result = res;
-            }
-        });
-    auto method = bus.new_method_call(SystemdService, SystemdManagerObject,
-                                      SystemdManagerInterface,
-                                      start ? "StartUnit" : "StopUnit");
-    method.append(target, "replace");
-    job = bus.call(method).unpack<sdbusplus::message::object_path>().str;
-    while (result.empty())
-    {
-        if (!bus.process_discard())
-        {
-            bus.wait();
-        }
-    }
-    return result;
+    readPending_ = true;
 }
 
-/*
- * This only gets called once on startup, before we report READY. It blocks
- * until the bare metal active target has finished starting if the host is
- * already running, so units ordered after us can rely on it.
- */
-void checkPostCompleteStartup(sdbusplus::bus_t& bus, const std::string& host,
-                              const std::string& target)
+bool HostGpioMonitor::runStartup()
 {
     auto startupState =
-        getStringProperty(bus, std::format(DBUS_STARTUP_SERVICE_NAME, host),
-                          std::format(DBUS_STARTUP_OBJECT_PATH, host),
-                          DBUS_STARTUP_INTERFACE, DBUS_STARTUP_PROPERTY_NAME);
+        system_.readProperty(config_.startupService, config_.startupObjectPath,
+                             config_.startupInterface, config_.startupProperty);
+    if (!startupState)
+    {
+        return false;
+    }
+
     lg2::info("Startup state ({PROP}) is {STATE}", "PROP",
-              std::string_view(DBUS_STARTUP_PROPERTY_NAME), "STATE",
-              startupState);
-    if (startupState != DBUS_STARTUP_HOST_RUNNING_VALUE)
+              config_.startupProperty, "STATE", *startupState);
+    if (*startupState != config_.startupHostRunningValue)
     {
-        return;
+        return true;
     }
 
-    /* The startup property can be a different one, it must agree. */
-    auto resetState =
-        getStringProperty(bus, std::format(DBUS_SERVICE_NAME, host),
-                          std::format(DBUS_OBJECT_PATH, host), DBUS_INTERFACE,
-                          DBUS_PROPERTY_NAME);
-    if (resetState == DBUS_PROPERTY_HOST_IN_RESET_VALUE)
+    // The startup property can be different from the monitored reset property;
+    // both must agree before activating the target.
+    auto resetState = system_.readProperty(config_.service, config_.objectPath,
+                                           config_.interface, config_.property);
+    if (!resetState)
     {
-        lg2::info("Host is in reset ({PROP})", "PROP",
-                  std::string_view(DBUS_PROPERTY_NAME));
-        return;
+        return false;
+    }
+    if (*resetState == config_.hostInResetValue)
+    {
+        lg2::info("Host is in reset ({PROP})", "PROP", config_.property);
+        return true;
     }
 
-    auto result = runTargetJob(bus, target, true);
-    if (result != "done")
+    if (system_.runUnit(activeTarget_, true) != UnitResult::Done)
     {
-        throw std::runtime_error(
-            std::format("Starting bare metal active target: {}", result));
+        lg2::error("Failed to start {TARGET} during startup", "TARGET",
+                   activeTarget_);
+        return false;
     }
+
+    return true;
 }
 
-int main(int argc, char** argv)
+void HostGpioMonitor::step()
 {
-    absl::ParseCommandLine(argc, argv);
-    std::string host_label = absl::GetFlag(FLAGS_host_label);
-
-    try
+    if (readPending_)
     {
-        auto bus = sdbusplus::bus::new_default();
-
-        std::string service = std::format(DBUS_SERVICE_NAME, host_label);
-        std::string objectPath = std::format(DBUS_OBJECT_PATH, host_label);
-        std::string target =
-            std::format(BareMetalActiveTargetTemplate, host_label);
-
-        /*
-         * A reset is latched from the signal itself and only handled by the
-         * loop below, so a reset pulse that is over by the time we look still
-         * stops the target, and one seen while a job is running is not lost.
-         */
-        bool resetPending = false;
-        bool readPending = false;
-        sdbusplus::bus::match_t match(
-            bus,
-            std::format("type='signal',sender='{}',path='{}',interface='{}',"
-                        "member='PropertiesChanged',arg0='{}'",
-                        service, objectPath, PropertiesInterface,
-                        DBUS_INTERFACE),
-            [&](sdbusplus::message_t& msg) {
-                /* Values of any other type are read as an empty string. */
-                auto [iface, changed, invalidated] =
-                    msg.unpack<std::string,
-                               std::map<std::string, std::variant<std::string>>,
-                               std::vector<std::string>>();
-                if (iface != DBUS_INTERFACE)
-                {
-                    return;
-                }
-                auto it = changed.find(DBUS_PROPERTY_NAME);
-                if (it != changed.end())
-                {
-                    const auto& state = std::get<std::string>(it->second);
-                    lg2::info("Monitored property {PROP} changed to {STATE}",
-                              "PROP", std::string_view(DBUS_PROPERTY_NAME),
-                              "STATE", state);
-                    resetPending |= state == DBUS_PROPERTY_HOST_IN_RESET_VALUE;
-                }
-                else if (std::ranges::contains(invalidated, DBUS_PROPERTY_NAME))
-                {
-                    readPending = true;
-                }
-            });
-
-        /*
-         * Check the host state at startup, now that state changes can no
-         * longer be missed, and notify that the service is done starting up.
-         */
-        checkPostCompleteStartup(bus, host_label, target);
-        sd_notify(0, "READY=1");
-
-        auto retry = StopRetryMin;
-        while (true)
+        readPending_ = false;
+        auto state = system_.readProperty(config_.service, config_.objectPath,
+                                          config_.interface, config_.property);
+        if (!state)
         {
-            if (readPending)
-            {
-                readPending = false;
-                resetPending |=
-                    getStringProperty(bus, service, objectPath, DBUS_INTERFACE,
-                                      DBUS_PROPERTY_NAME) ==
-                    DBUS_PROPERTY_HOST_IN_RESET_VALUE;
-            }
-            if (!resetPending)
-            {
-                if (!bus.process_discard())
-                {
-                    bus.wait();
-                }
-                continue;
-            }
-
-            lg2::info("Host reset, stopping {TARGET}", "TARGET", target);
-            std::string result;
-            try
-            {
-                /* A reset seen from here on needs another stop. */
-                resetPending = false;
-                result = runTargetJob(bus, target, false);
-            }
-            catch (const std::exception& e)
-            {
-                result = e.what();
-            }
-            if (result == "done")
-            {
-                retry = StopRetryMin;
-                continue;
-            }
-            lg2::error("Failed to stop {TARGET}: {RESULT}", "TARGET", target,
-                       "RESULT", result);
-            resetPending = true;
-            std::this_thread::sleep_for(retry);
-            retry =
-                std::min<std::chrono::milliseconds>(retry * 2, StopRetryMax);
+            readPending_ = true;
+            waitWithEvents(config_.stopRetryMin);
+            return;
+        }
+        if (*state == config_.hostInResetValue)
+        {
+            resetPending_ = true;
         }
     }
-    catch (const std::exception& e)
-    {
-        lg2::error(e.what(), "REDFISH_MESSAGE_ID",
-                   std::string("OpenBMC.1.0.ServiceException"));
 
-        return 2;
+    if (!resetPending_)
+    {
+        system_.processOrWait(std::nullopt);
+        return;
     }
-    return 1;
+
+    lg2::info("Host reset, stopping {TARGET}", "TARGET", activeTarget_);
+    // A reset seen from here on needs another stop.
+    resetPending_ = false;
+    if (system_.runUnit(activeTarget_, false) == UnitResult::Done)
+    {
+        stopRetryDelay_ = config_.stopRetryMin;
+        return;
+    }
+
+    lg2::error("Failed to stop {TARGET}; retrying after backoff", "TARGET",
+               activeTarget_);
+    resetPending_ = true;
+    waitWithEvents(stopRetryDelay_);
+    stopRetryDelay_ = nextBackoff(stopRetryDelay_, config_.stopRetryMax);
 }
+
+void HostGpioMonitor::run()
+{
+    while (true)
+    {
+        step();
+    }
+}
+
+std::chrono::milliseconds HostGpioMonitor::nextBackoff(
+    std::chrono::milliseconds current, std::chrono::milliseconds maxDelay)
+{
+    if (current >= maxDelay || current > maxDelay / 2)
+    {
+        return maxDelay;
+    }
+    return current * 2;
+}
+
+void HostGpioMonitor::waitWithEvents(std::chrono::microseconds delay)
+{
+    const auto deadline = system_.now() + delay;
+    while (true)
+    {
+        const auto now = system_.now();
+        if (now >= deadline)
+        {
+            return;
+        }
+        const auto remaining =
+            std::chrono::ceil<std::chrono::microseconds>(deadline - now);
+        system_.processOrWait(remaining);
+    }
+}
+
+} // namespace bare_metal
