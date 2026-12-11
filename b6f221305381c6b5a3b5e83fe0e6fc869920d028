@@ -1,0 +1,89 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "7a3dd022_bb07751f",
+        "filename": "subprojects/bare-metal-host-monitor/host_gpio_monitor.cpp",
+        "patchSetId": 3
+      },
+      "lineNbr": 80,
+      "author": {
+        "id": 1000188
+      },
+      "writtenOn": "2026-12-11T03:07:11Z",
+      "side": 1,
+      "message": "Why does a reset stop the prep target now? The commit message says that it does, not what goes wrong when prep is left active. It is also unrelated to startup timing, so could it be its own change with that reasoning? With the job wait unbounded again, a prep stop job that hangs also keeps the active target from being stopped.",
+      "revId": "b6f221305381c6b5a3b5e83fe0e6fc869920d028",
+      "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "32054671_8a088005",
+        "filename": "subprojects/bare-metal-host-monitor/host_gpio_monitor.cpp",
+        "patchSetId": 3
+      },
+      "lineNbr": 153,
+      "author": {
+        "id": 1000188
+      },
+      "writtenOn": "2026-12-11T03:07:11Z",
+      "side": 1,
+      "message": "readProperty() is a blocking bus call and doesn\u0027t dispatch signals, so resetPending_ can\u0027t change between the check above and here. I think this can go.",
+      "revId": "b6f221305381c6b5a3b5e83fe0e6fc869920d028",
+      "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "934b96c5_6ae4b82a",
+        "filename": "subprojects/bare-metal-host-monitor/host_gpio_monitor.cpp",
+        "patchSetId": 3
+      },
+      "lineNbr": 161,
+      "author": {
+        "id": 1000188
+      },
+      "writtenOn": "2026-12-11T03:07:11Z",
+      "side": 1,
+      "message": "Which service returns an empty string here? These properties are enum strings, and a value of another type already fails the read. If nothing does, I\u0027d drop the empty handling here and in step().",
+      "revId": "b6f221305381c6b5a3b5e83fe0e6fc869920d028",
+      "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "8661f0ec_864073c0",
+        "filename": "subprojects/bare-metal-host-monitor/host_gpio_monitor.cpp",
+        "patchSetId": 3
+      },
+      "lineNbr": 204,
+      "author": {
+        "id": 1000188
+      },
+      "writtenOn": "2026-12-11T03:07:11Z",
+      "side": 1,
+      "message": "I don\u0027t think we should start the active target when we couldn\u0027t read the host state. Master only starts it when the startup property says the host is running and the reset property isn\u0027t InReset. Here a state service that is down for 60s gets the target started with the host off or in early boot, and once the service is back the early boot case is a no-op, so the target stays up until the next reset. That is the case the split startup property was added to avoid. I\u0027d exit non-zero at the deadline without starting anything.",
+      "revId": "b6f221305381c6b5a3b5e83fe0e6fc869920d028",
+      "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "907461f7_0262b34b",
+        "filename": "subprojects/bare-metal-host-monitor/host_gpio_monitor.hpp",
+        "patchSetId": 3
+      },
+      "lineNbr": 32,
+      "author": {
+        "id": 1000188
+      },
+      "writtenOn": "2026-12-11T03:07:11Z",
+      "side": 1,
+      "message": "While the property is unreadable this holds READY for 60s or more, so units ordered After\u003d this service wait that long at boot. Retrying is better than master, which fails five times in a second and stays failed, but is 60s based on a service we\u0027ve seen take that long? A command line flag next to --host_label would let platforms that gate host power-on on this pick something shorter.",
+      "revId": "b6f221305381c6b5a3b5e83fe0e6fc869920d028",
+      "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
+    }
+  ]
+}
