@@ -18,6 +18,24 @@
       "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "1c6bbcfc_4ecc09b8",
+        "filename": "subprojects/bare-metal-host-monitor/host-gpio-monitor@.service.in",
+        "patchSetId": 4
+      },
+      "lineNbr": 6,
+      "author": {
+        "id": 1000590
+      },
+      "writtenOn": "2026-12-11T06:11:36Z",
+      "side": 1,
+      "message": "Done in PS5 — dropped StartLimitIntervalSec and StartLimitBurst since RestartSec\u003d3s already stays within systemd\u0027s default 5-in-10s limit.",
+      "parentUuid": "51fb735a_4b5258a9",
+      "revId": "d71a249f97ed84ed66a7437e64a4e454ab3468f6",
+      "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "05e89a2a_0c153e9e",
@@ -31,6 +49,24 @@
       "writtenOn": "2026-12-11T05:55:29Z",
       "side": 1,
       "message": "Now that the deadline fallback is gone, startupState isn\u0027t used when resetState fails. Could you guard this read with `if (resetState)` so a split-property platform doesn\u0027t do an extra D-Bus read and log on every retry while resetState is unavailable?",
+      "revId": "d71a249f97ed84ed66a7437e64a4e454ab3468f6",
+      "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "95b51ab9_1b284037",
+        "filename": "subprojects/bare-metal-host-monitor/host_gpio_monitor.cpp",
+        "patchSetId": 4
+      },
+      "lineNbr": 119,
+      "author": {
+        "id": 1000590
+      },
+      "writtenOn": "2026-12-11T06:11:36Z",
+      "side": 1,
+      "message": "Done in PS5 — guarded the split startup property read with if (resetState) so retries skip the extra D-Bus read and log while resetState is unavailable.",
+      "parentUuid": "05e89a2a_0c153e9e",
       "revId": "d71a249f97ed84ed66a7437e64a4e454ab3468f6",
       "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
     }
