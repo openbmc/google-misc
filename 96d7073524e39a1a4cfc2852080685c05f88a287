@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "f7ae1e9d_3f2dbb84",
+        "filename": "subprojects/bare-metal-host-monitor/test/host_gpio_monitor_test.cpp",
+        "patchSetId": 6
+      },
+      "lineNbr": 233,
+      "author": {
+        "id": 1000188
+      },
+      "writtenOn": "2026-12-11T05:52:01Z",
+      "side": 1,
+      "message": "This and StartupSplitPropertyStartupStandbyWhileResetUnavailableNoActiveStart below are identical now that the deadline fallback is gone. If 98231 skips reading startupService when resetState fails, these can collapse into one test expecting no startupService read.",
+      "revId": "96d7073524e39a1a4cfc2852080685c05f88a287",
+      "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
+    }
+  ]
+}
