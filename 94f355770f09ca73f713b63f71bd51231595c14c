@@ -18,6 +18,24 @@
       "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "ed582e28_4aeaed11",
+        "filename": "subprojects/bare-metal-host-monitor/meson.build",
+        "patchSetId": 3
+      },
+      "lineNbr": 107,
+      "author": {
+        "id": 1000590
+      },
+      "writtenOn": "2026-12-11T05:00:18Z",
+      "side": 1,
+      "message": "Done in PS4 — changed to assert(not get_option(\u0027tests\u0027).enabled(), ...).",
+      "parentUuid": "32fa0514_4cb904f2",
+      "revId": "94f355770f09ca73f713b63f71bd51231595c14c",
+      "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "54877e5b_60bd82d9",
@@ -35,6 +53,24 @@
       "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "f28768af_92be4ed3",
+        "filename": "subprojects/bare-metal-host-monitor/meson_options.txt",
+        "patchSetId": 3
+      },
+      "lineNbr": 68,
+      "author": {
+        "id": 1000590
+      },
+      "writtenOn": "2026-12-11T05:00:18Z",
+      "side": 1,
+      "message": "Done in PS4 — added bare-metal-host-monitor to top-level meson.build next to ncsid with \u0027tests\u003d\u0027 + tests_str and defaulted tests to auto.",
+      "parentUuid": "54877e5b_60bd82d9",
+      "revId": "94f355770f09ca73f713b63f71bd51231595c14c",
+      "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "ad9ca155_d9caf31a",
@@ -48,6 +84,24 @@
       "writtenOn": "2026-12-11T03:08:10Z",
       "side": 1,
       "message": "This pins the start of the active target when no state could be read. See my comment on 98231; if that goes away this should expect no runUnit call.",
+      "revId": "94f355770f09ca73f713b63f71bd51231595c14c",
+      "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "e1d17416_bbcd35e0",
+        "filename": "subprojects/bare-metal-host-monitor/test/host_gpio_monitor_test.cpp",
+        "patchSetId": 3
+      },
+      "lineNbr": 428,
+      "author": {
+        "id": 1000590
+      },
+      "writtenOn": "2026-12-11T05:00:18Z",
+      "side": 1,
+      "message": "Done in PS4 — updated startup timeout tests to expect no runUnit call (and added a zero-timeout fail-fast test).",
+      "parentUuid": "ad9ca155_d9caf31a",
       "revId": "94f355770f09ca73f713b63f71bd51231595c14c",
       "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
     }
