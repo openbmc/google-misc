@@ -1,9 +1,7 @@
-#include "absl/flags/flag.h"
-#include "absl/flags/parse.h"
-
 #include "host_gpio_monitor.hpp"
 #include "host_gpio_monitor_conf.hpp"
 
+#include <getopt.h>
 #include <systemd/sd-daemon.h>
 
 #include <phosphor-logging/lg2.hpp>
@@ -13,6 +11,7 @@
 #include <sdbusplus/message/native_types.hpp>
 
 #include <algorithm>
+#include <charconv>
 #include <chrono>
 #include <cstdint>
 #include <exception>
@@ -20,13 +19,10 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <system_error>
 #include <variant>
 #include <vector>
-
-ABSL_FLAG(std::string, host_label, "0",
-          "Label for the host in question. Usually this is an integer.");
-ABSL_FLAG(std::uint32_t, startup_timeout_sec, 60,
-          "Maximum seconds to retry reading host state at startup.");
 
 namespace
 {
@@ -165,8 +161,51 @@ class DbusSystemInterface : public bare_metal::SystemInterface
 
 int main(int argc, char** argv)
 {
-    absl::ParseCommandLine(argc, argv);
-    const std::string hostLabel = absl::GetFlag(FLAGS_host_label);
+    std::string hostLabel = "0";
+    std::uint32_t startupTimeoutSec = 60;
+
+    enum OptionId : int
+    {
+        kHostLabel = 1,
+        kStartupTimeoutSec = 2,
+    };
+    const option longOptions[] = {
+        {"host_label", required_argument, nullptr, kHostLabel},
+        {"startup_timeout_sec", required_argument, nullptr, kStartupTimeoutSec},
+        {nullptr, 0, nullptr, 0},
+    };
+
+    int opt = 0;
+    while ((opt = getopt_long_only(argc, argv, "", longOptions, nullptr)) != -1)
+    {
+        switch (opt)
+        {
+            case kHostLabel:
+                hostLabel = optarg;
+                break;
+            case kStartupTimeoutSec:
+            {
+                const std::string_view arg(optarg);
+                const auto [ptr, ec] = std::from_chars(
+                    arg.data(), arg.data() + arg.size(), startupTimeoutSec);
+                if (ec != std::errc{} || ptr != arg.data() + arg.size())
+                {
+                    lg2::error("Invalid --startup_timeout_sec value: {VALUE}",
+                               "VALUE", arg);
+                    return 1;
+                }
+                break;
+            }
+            default:
+                return 1;
+        }
+    }
+    if (optind != argc)
+    {
+        lg2::error("Unexpected positional argument: {ARG}", "ARG",
+                   argv[optind]);
+        return 1;
+    }
 
     try
     {
@@ -186,8 +225,7 @@ int main(int argc, char** argv)
         config.startupInterface = DBUS_STARTUP_INTERFACE;
         config.startupProperty = DBUS_STARTUP_PROPERTY_NAME;
         config.startupHostRunningValue = DBUS_STARTUP_HOST_RUNNING_VALUE;
-        config.startupTimeout =
-            std::chrono::seconds(absl::GetFlag(FLAGS_startup_timeout_sec));
+        config.startupTimeout = std::chrono::seconds(startupTimeoutSec);
 
         DbusSystemInterface system(bus);
         bare_metal::HostGpioMonitor monitor(config, system);
