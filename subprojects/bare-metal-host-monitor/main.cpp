@@ -75,7 +75,7 @@ class DbusSystemInterface : public bare_metal::SystemInterface
         std::string result;
 
         // systemd sends JobRemoved to the caller that queued the job.
-        sdbusplus::bus::match_t match(
+        sdbusplus::match match(
             bus_,
             std::format("type='signal',sender='{}',path='{}',interface='{}'"
                         ",member='JobRemoved'",
@@ -231,7 +231,7 @@ int main(int argc, char** argv)
 
         // Subscribe before the startup check so state changes arriving during
         // startup cannot be missed.
-        sdbusplus::bus::match_t match(
+        sdbusplus::match match(
             bus,
             std::format("type='signal',sender='{}',path='{}',interface='{}',"
                         "member='PropertiesChanged',arg0='{}'",
@@ -269,7 +269,7 @@ int main(int argc, char** argv)
                 }
             });
 
-        sdbusplus::bus::match_t nameOwnerMatch(
+        sdbusplus::match nameOwnerMatch(
             bus,
             std::format("type='signal',sender='{}',path='{}',interface='{}',"
                         "member='NameOwnerChanged',arg0='{}'",
