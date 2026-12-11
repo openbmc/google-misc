@@ -18,6 +18,24 @@
       "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "5fdfa736_c651da2d",
+        "filename": "subprojects/bare-metal-host-monitor/host_gpio_monitor.cpp",
+        "patchSetId": 3
+      },
+      "lineNbr": 80,
+      "author": {
+        "id": 1000590
+      },
+      "writtenOn": "2026-12-11T05:00:17Z",
+      "side": 1,
+      "message": "Done in PS4 — dropped stopping gbmc-bare-metal-prep@ (and UnitResult::NotFound / NoSuchUnit handling) completely.",
+      "parentUuid": "7a3dd022_bb07751f",
+      "revId": "b6f221305381c6b5a3b5e83fe0e6fc869920d028",
+      "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "32054671_8a088005",
@@ -31,6 +49,24 @@
       "writtenOn": "2026-12-11T03:07:11Z",
       "side": 1,
       "message": "readProperty() is a blocking bus call and doesn\u0027t dispatch signals, so resetPending_ can\u0027t change between the check above and here. I think this can go.",
+      "revId": "b6f221305381c6b5a3b5e83fe0e6fc869920d028",
+      "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "2b52fadc_3ec930b6",
+        "filename": "subprojects/bare-metal-host-monitor/host_gpio_monitor.cpp",
+        "patchSetId": 3
+      },
+      "lineNbr": 153,
+      "author": {
+        "id": 1000590
+      },
+      "writtenOn": "2026-12-11T05:00:17Z",
+      "side": 1,
+      "message": "Done in PS4 — removed the unreachable resetPending_ check after readProperty().",
+      "parentUuid": "32054671_8a088005",
       "revId": "b6f221305381c6b5a3b5e83fe0e6fc869920d028",
       "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
     },
@@ -52,6 +88,24 @@
       "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "dc77968a_44763d5b",
+        "filename": "subprojects/bare-metal-host-monitor/host_gpio_monitor.cpp",
+        "patchSetId": 3
+      },
+      "lineNbr": 161,
+      "author": {
+        "id": 1000590
+      },
+      "writtenOn": "2026-12-11T05:00:17Z",
+      "side": 1,
+      "message": "Done in PS4 — dropped empty-string retry handling across runStartup(), step(), and onPropertyChanged().",
+      "parentUuid": "934b96c5_6ae4b82a",
+      "revId": "b6f221305381c6b5a3b5e83fe0e6fc869920d028",
+      "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "8661f0ec_864073c0",
@@ -69,6 +123,24 @@
       "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "83cf1052_af5a4006",
+        "filename": "subprojects/bare-metal-host-monitor/host_gpio_monitor.cpp",
+        "patchSetId": 3
+      },
+      "lineNbr": 204,
+      "author": {
+        "id": 1000590
+      },
+      "writtenOn": "2026-12-11T05:00:17Z",
+      "side": 1,
+      "message": "Done in PS4 — exit non-zero at the deadline without starting gbmc-bare-metal-active@.",
+      "parentUuid": "8661f0ec_864073c0",
+      "revId": "b6f221305381c6b5a3b5e83fe0e6fc869920d028",
+      "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "907461f7_0262b34b",
@@ -82,6 +154,24 @@
       "writtenOn": "2026-12-11T03:07:11Z",
       "side": 1,
       "message": "While the property is unreadable this holds READY for 60s or more, so units ordered After\u003d this service wait that long at boot. Retrying is better than master, which fails five times in a second and stays failed, but is 60s based on a service we\u0027ve seen take that long? A command line flag next to --host_label would let platforms that gate host power-on on this pick something shorter.",
+      "revId": "b6f221305381c6b5a3b5e83fe0e6fc869920d028",
+      "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "f99458b9_68b02069",
+        "filename": "subprojects/bare-metal-host-monitor/host_gpio_monitor.hpp",
+        "patchSetId": 3
+      },
+      "lineNbr": 32,
+      "author": {
+        "id": 1000590
+      },
+      "writtenOn": "2026-12-11T05:00:17Z",
+      "side": 1,
+      "message": "Done in PS4 — added --startup_timeout_sec (default 60s, 0 for single-attempt fail-fast) next to --host_label.",
+      "parentUuid": "907461f7_0262b34b",
       "revId": "b6f221305381c6b5a3b5e83fe0e6fc869920d028",
       "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
     }
