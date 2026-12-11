@@ -1,0 +1,38 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "51fb735a_4b5258a9",
+        "filename": "subprojects/bare-metal-host-monitor/host-gpio-monitor@.service.in",
+        "patchSetId": 4
+      },
+      "lineNbr": 6,
+      "author": {
+        "id": 1000188
+      },
+      "writtenOn": "2026-12-11T05:55:29Z",
+      "side": 1,
+      "message": "With RestartSec\u003d3s, systemd\u0027s default start limit (5 in 10s) already can\u0027t trip, whereas 10 in 60s does nothing at the default 60s timeout and will trip after ~27s if a platform sets --startup_timeout_sec\u003d0 (or a short timeout) against a slow service. Could you drop these two StartLimit lines or set StartLimitIntervalSec\u003d0?",
+      "revId": "d71a249f97ed84ed66a7437e64a4e454ab3468f6",
+      "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "05e89a2a_0c153e9e",
+        "filename": "subprojects/bare-metal-host-monitor/host_gpio_monitor.cpp",
+        "patchSetId": 4
+      },
+      "lineNbr": 119,
+      "author": {
+        "id": 1000188
+      },
+      "writtenOn": "2026-12-11T05:55:29Z",
+      "side": 1,
+      "message": "Now that the deadline fallback is gone, startupState isn\u0027t used when resetState fails. Could you guard this read with `if (resetState)` so a split-property platform doesn\u0027t do an extra D-Bus read and log on every retry while resetState is unavailable?",
+      "revId": "d71a249f97ed84ed66a7437e64a4e454ab3468f6",
+      "serverId": "adbd0a64-1f21-4d83-b585-671fe73cb6e4"
+    }
+  ]
+}
